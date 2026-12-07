@@ -66,6 +66,10 @@ input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--lin
 .h .b small{color:var(--text-tertiary)}
 .h .x{background:none;border:0;color:var(--text-tertiary);font-size:20px;cursor:pointer}
 .empty{font-size:14px;color:var(--text-tertiary)}
+.tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-family:var(--mono);font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--warning);color:var(--warning)}
+.tag.ok{border-color:var(--emerald);color:var(--emerald)}
+.fx{background:none;border:1px solid var(--line);border-radius:999px;color:var(--text-secondary);font-size:12px;padding:5px 10px;cursor:pointer}
+.fx.ok{border-color:var(--emerald);color:var(--emerald)}
 .note{font-size:12px;line-height:1.5;color:var(--text-tertiary);margin:8px 0 0}
 details.card summary{cursor:pointer;list-style:none;font-family:var(--mono);font-size:10px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--text-tertiary)}
 details.card summary::-webkit-details-marker{display:none}
@@ -123,8 +127,15 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
       <label class="f">Facturado €<input id="fFact" type="number" inputmode="decimal" step="0.01" placeholder="ej. 185"></label>
       <label class="f">Horas trabajadas<input id="fHours" type="number" inputmode="decimal" step="0.25" placeholder="12"></label>
     </div>
+    <label class="f" style="margin-top:12px;flex-direction:row;align-items:center;gap:8px"><input id="fFest" type="checkbox"> Trabajé en festivo (para pedir que me lo compensen)</label>
     <button class="btn" id="saveDay">Guardar día</button>
     <p class="note">Un registro por día: si guardas el mismo día otra vez, se sustituye.</p>
+  </div>
+
+  <div class="eyebrow">Festivos trabajados · a reclamar</div>
+  <div class="card">
+    <div id="festBox"></div>
+    <p class="note">Por cada festivo trabajado te tienen que pagar un recargo o darte un día libre (según convenio). Cuando aparezca en la nómina o te den el día, márcalo como compensado.</p>
   </div>
 
   <div class="eyebrow">Días apuntados</div>
@@ -168,6 +179,8 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
   const FEST = new Set(['2026-12-07', '2026-12-08', '2026-12-25',
     '2027-01-01', '2027-01-06', '2027-03-19', '2027-03-25', '2027-03-26', '2027-05-01', '2027-05-15', '2027-08-16',
     '2027-10-12', '2027-11-01', '2027-11-09', '2027-12-06', '2027-12-08', '2027-12-25']);
+  // Un día cuenta como festivo trabajado si lo marcaste; si nunca lo tocaste, se deduce del calendario de Madrid.
+  const isFest = l => l.fest != null ? !!l.fest : FEST.has(l.date);
   let logs = [], cfg = {}, months = {};
   function load() {
     logs = read(LOGS, []); if (!Array.isArray(logs)) logs = [];
@@ -335,11 +348,25 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
     if (!c.L.length) { $('hist').innerHTML = '<p class="empty">Nada apuntado este mes.</p>'; return; }
     $('hist').innerHTML = c.L.slice().reverse().map(l => {
       const d = new Date(l.date + 'T12:00:00');
-      return '<div class="h"><div class="d">' + ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()] + ' ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '</div><div class="b">' + eur(l.fact, 2) + ' <small>· ' + l.hours + ' h · ' + eur(l.hours ? l.fact / l.hours : 0, 1) + '/h</small></div><button class="x" data-d="' + esc(l.date) + '" aria-label="Borrar">×</button></div>';
+      return '<div class="h"><div class="d">' + ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()] + ' ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '</div><div class="b">' + eur(l.fact, 2) + ' <small>· ' + l.hours + ' h · ' + eur(l.hours ? l.fact / l.hours : 0, 1) + '/h</small>' + (isFest(l) ? '<span class="tag' + (l.festOk ? ' ok' : '') + '">' + (l.festOk ? 'Festivo · compensado' : 'Festivo · reclamar') + '</span>' : '') + '</div><button class="x" data-d="' + esc(l.date) + '" aria-label="Borrar">×</button></div>';
     }).join('');
     $('hist').querySelectorAll('.x').forEach(b => b.addEventListener('click', () => {
       if (!confirm('¿Borrar el día ' + b.dataset.d + '?')) return;
       logs = logs.filter(l => l.date !== b.dataset.d); write(LOGS, logs); render();
+    }));
+  }
+
+  function renderFest() {
+    const F = logs.filter(isFest).sort((a, b) => a.date < b.date ? 1 : -1);
+    if (!F.length) { $('festBox').innerHTML = '<p class="empty">Ningún festivo trabajado apuntado.</p>'; return; }
+    const pend = F.filter(l => !l.festOk).length;
+    $('festBox').innerHTML = '<p class="note" style="margin-top:0"><b>' + pend + '</b> pendiente' + (pend === 1 ? '' : 's') + ' de compensar · ' + (F.length - pend) + ' compensado' + (F.length - pend === 1 ? '' : 's') + '</p>' + F.map(l => {
+      const d = new Date(l.date + 'T12:00:00');
+      return '<div class="h"><div class="d">' + ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()] + ' ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(2) + '</div><div class="b">' + l.hours + ' h <small>· ' + eur(l.fact, 2) + '</small></div><button class="fx' + (l.festOk ? ' ok' : '') + '" data-d="' + esc(l.date) + '">' + (l.festOk ? '✓ Compensado' : 'Marcar compensado') + '</button></div>';
+    }).join('');
+    $('festBox').querySelectorAll('.fx').forEach(b => b.addEventListener('click', () => {
+      const l = logs.find(x => x.date === b.dataset.d); if (!l) return;
+      l.festOk = !l.festOk; write(LOGS, logs); render();
     }));
   }
 
@@ -356,17 +383,25 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
   function render() {
     $('monthLbl').textContent = MES[view.getMonth()] + ' ' + view.getFullYear();
     const c = calc();
-    renderVerdict(c); renderKpis(c); renderChart(c); renderMoney(c); renderHist(c); renderCfg();
+    renderVerdict(c); renderKpis(c); renderChart(c); renderMoney(c); renderHist(c); renderFest(); renderCfg();
   }
 
   const num = id => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? v : null; };
+  // Al elegir un día, la casilla de festivo se marca sola si es festivo en Madrid o ya lo marcaste antes.
+  function syncFest() {
+    const date = $('fDate').value, prev = logs.find(l => l.date === date);
+    $('fFest').checked = prev ? isFest(prev) : FEST.has(date);
+  }
   $('fDate').value = today();
+  $('fDate').addEventListener('change', syncFest);
   $('saveDay').addEventListener('click', () => {
     const date = $('fDate').value, fact = num('fFact'), hours = num('fHours');
     if (!date) return $('fDate').focus();
     if (fact == null || fact < 0) return $('fFact').focus();
     if (hours == null || hours <= 0) return $('fHours').focus();
-    logs = logs.filter(l => l.date !== date).concat([{ date, fact, hours }]);
+    const prev = logs.find(l => l.date === date), entry = { date, fact, hours, fest: $('fFest').checked };
+    if (entry.fest && prev && prev.festOk) entry.festOk = true;
+    logs = logs.filter(l => l.date !== date).concat([entry]);
     write(LOGS, logs);
     $('fFact').value = ''; $('fHours').value = '';
     view = new Date(date + 'T12:00:00'); view.setDate(1);
@@ -387,10 +422,10 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
   $('prevM').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); render(); });
   $('nextM').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); render(); });
 
-  load(); render();
+  load(); render(); syncFest();
   window.addEventListener('load', function () {
     if (typeof initCloudSync !== 'function') return;
-    initCloudSync({ appKey: 'facturacion', syncedKeys: [LOGS, CFG, MONTHS], onApplied: function () { load(); render(); } });
+    initCloudSync({ appKey: 'facturacion', syncedKeys: [LOGS, CFG, MONTHS], onApplied: function () { load(); render(); syncFest(); } });
   });
 })();
 </script>

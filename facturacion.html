@@ -144,6 +144,7 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
     </div>
     <div class="f" style="margin-top:12px;font-family:var(--mono);font-size:9.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--text-tertiary)">Días que trabajas</div>
     <div class="days" id="cDays"></div>
+    <label class="f" style="margin-top:12px;flex-direction:row;align-items:center;gap:8px"><input id="cWF" type="checkbox"> Trabajo los festivos de Madrid (si no lo marcas, no cuentan como días de trabajo)</label>
     <label class="f" style="margin-top:12px">Total facturado del mes anterior (si no lo apuntaste aquí)<input id="cPrev" type="number" inputmode="decimal" placeholder="ej. 4534"></label>
     <button class="btn ghost" id="saveCfg">Guardar ajustes</button>
     <p class="note"><b>Cómo decide:</b> proyecta tu mes con tu media de €/hora si haces el resto de días a 8 h y a 12 h. La diferencia de plus entre los dos casos, dividida entre las horas extra, es lo que vale <i>cada hora extra</i>. Si vale menos que tu mínimo, la recomendación es 8 h y esas horas van al gym o a descansar.</p>
@@ -162,7 +163,7 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function read(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  const DEF = { T: 4100, P: 35, HN: 8, HL: 12, MIN: 10, RATE: 16, FIX: 1381, NET: 0.935, DAYS: [1, 2, 3, 4, 5] };
+  const DEF = { T: 4100, P: 35, HN: 8, HL: 12, MIN: 10, RATE: 16, FIX: 1381, NET: 0.935, DAYS: [1, 2, 3, 4, 5], WF: true };
   // Festivos de Madrid capital (BOCM): no cuentan como días de trabajo restantes.
   const FEST = new Set(['2026-12-07', '2026-12-08', '2026-12-25',
     '2027-01-01', '2027-01-06', '2027-03-19', '2027-03-25', '2027-03-26', '2027-05-01', '2027-05-15', '2027-08-16',
@@ -197,7 +198,7 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
     for (let d = 1; d <= N; d++) {
       const k = year + '-' + pad(mon + 1) + '-' + pad(d);
       const wd = new Date(year, mon, d).getDay();
-      if (k >= t && !logged.has(k) && cfg.DAYS.indexOf(wd) >= 0 && !FEST.has(k)) remaining.push(k);
+      if (k >= t && !logged.has(k) && cfg.DAYS.indexOf(wd) >= 0 && (cfg.WF || !FEST.has(k))) remaining.push(k);
     }
     const F = L.reduce((a, l) => a + l.fact, 0);
     const H = L.reduce((a, l) => a + l.hours, 0);
@@ -345,6 +346,7 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
   function renderCfg() {
     $('cT').value = cfg.T; $('cP').value = cfg.P; $('cHN').value = cfg.HN; $('cHL').value = cfg.HL;
     $('cMin').value = cfg.MIN; $('cRate').value = cfg.RATE; $('cFix').value = cfg.FIX; $('cNet').value = cfg.NET;
+    $('cWF').checked = !!cfg.WF;
     const prevY = ym(new Date(view.getFullYear(), view.getMonth() - 1, 1));
     $('cPrev').value = months[prevY] && isFinite(months[prevY].total) ? months[prevY].total : '';
     $('cDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => '<label class="' + (cfg.DAYS.indexOf(d) >= 0 ? 'on' : '') + '"><input type="checkbox" value="' + d + '"' + (cfg.DAYS.indexOf(d) >= 0 ? ' checked' : '') + '>' + ['D','L','M','X','J','V','S'][d] + '</label>').join('');
@@ -377,6 +379,7 @@ table.t td:last-child{text-align:right;font-family:var(--mono);color:var(--text-
     if (cfg.HL <= cfg.HN) cfg.HL = cfg.HN + 1;
     const days = [...$('cDays').querySelectorAll('input:checked')].map(i => +i.value);
     if (days.length) cfg.DAYS = days;
+    cfg.WF = $('cWF').checked;
     const prevY = ym(new Date(view.getFullYear(), view.getMonth() - 1, 1)), pv = num('cPrev');
     if (pv != null) months[prevY] = { total: pv }; else delete months[prevY];
     write(CFG, cfg); write(MONTHS, months); render();

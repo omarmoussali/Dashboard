@@ -21,6 +21,8 @@ a.card:active{transform:scale(.98)}
 a:focus-visible{outline:3px solid var(--tx);outline-offset:2px}
 .k{font-size:15px;font-weight:700;color:var(--c)}
 .s{font-size:14px;color:var(--dim);line-height:1.35}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.top a{background:var(--card);border-radius:14px;padding:10px 12px;font-size:14px;font-weight:700;white-space:nowrap}
 .now{background:var(--tx);color:#111}
 .now .s{color:#50535a}
 .now b{display:block;font-size:21px;line-height:1.2;margin:2px 0 3px}
@@ -48,7 +50,7 @@ a:focus-visible{outline:3px solid var(--tx);outline-offset:2px}
 </head>
 <body>
 <main class="page">
-  <h1 class="full" id="date"></h1>
+  <div class="full top"><h1 id="date"></h1><a href="dia.html">🌙 Tu día</a></div>
   <section class="card now full" id="now"></section>
   <a class="card center" href="facturacion.html" style="--c:var(--work)" id="work"></a>
   <a class="card center" href="gym.html" style="--c:var(--gym)" id="gym"></a>
@@ -122,8 +124,9 @@ a:focus-visible{outline:3px solid var(--tx);outline-offset:2px}
     const t = iso(new Date()), p = d.panel || {}, fresh = p.stamp && p.now && diff(p.stamp, t) <= 3;
     const dt = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
     $('date').textContent = dt[0].toUpperCase() + dt.slice(1);
-    const n = fresh ? p.now : { t: 'Cuéntame cómo vas', s: 'Por voz, en Claude. Yo actualizo el panel.' };
-    $('now').innerHTML = '<span class="s">Lo único de ahora</span><b>' + esc(n.t) + '</b><span class="s">' + esc(n.s) + '</span>';
+    const todo = p.todo || [], n = todo[0] || (fresh ? p.now : null) || { t: 'Cuéntame cómo vas', s: 'Por voz, en Claude. Yo actualizo el panel.' };
+    $('now').innerHTML = '<span class="s">' + (todo.length ? 'Pendiente' : 'Lo único de ahora') + '</span><b>' + esc(n.t) + '</b><span class="s">' + esc(n.s) + '</span>' +
+      todo.slice(1, 4).map(x => '<div class="s" style="margin-top:6px">☐ ' + esc(x.t) + '</div>').join('');
     $('work').innerHTML = work(d.fact, t);
     $('gym').innerHTML = gym(d.gym, p.gymTarget || 4, t);
     $('money').innerHTML = money(p.money);

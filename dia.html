@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0f">
+<title>Tu día</title>
+<script src="lock.js" defer></script>
+<style>
+:root{--bg:#0b0c0f;--card:#16181d;--track:#282b33;--tx:#f5f5f3;--dim:#a3a6ae;--c:#b99cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
+main{max-width:520px;margin:0 auto;display:grid;gap:12px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:22px}
+a{color:var(--dim)}
+.card{background:var(--card);border-radius:22px;padding:16px}
+.k{font-size:15px;font-weight:700;color:var(--c)}
+.s{font-size:14px;color:var(--dim)}
+button,input{font:inherit;color:inherit;border:0;border-radius:14px;background:var(--track);min-height:48px;padding:10px 14px}
+input{width:100%;margin:10px 0;color-scheme:dark}
+.go{width:100%;background:var(--tx);color:#111;font-weight:700}
+.rate{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:10px 0}
+.rate button{padding:0;font-size:24px}
+.rate button[aria-pressed=true]{background:var(--c)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.big{font-size:40px;font-weight:800;line-height:1.1;margin:4px 0}
+.mid{font-size:19px;font-weight:700}
+ul{margin:8px 0 0;padding-left:20px}
+li{margin:4px 0}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--tx);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Tu día</h1><a href="index.html">Volver</a></header>
+  <section class="card" id="rate"></section>
+  <section id="read"></section>
+  <section class="card" id="pat"></section>
+</main>
+<script src="dia-core.js"></script>
+<script>
+/* Fecha de nacimiento y notas viven SOLO en este móvil: la base de datos de la app es legible desde fuera. */
+(function () {
+  'use strict';
+  const D = window.Dia, $ = id => document.getElementById(id), KEY = 'dia:v1';
+  let st = {}; try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  st.days = st.days || {};
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const day = () => (st.days[today()] = st.days[today()] || {});
+  const F = ['😞', '😕', '😐', '🙂', '😄'], N = ['Muy mal', 'Mal', 'Normal', 'Bien', 'Muy bien'];
+
+  function rate() {
+    const r = (st.days[today()] || {}).r;
+    $('rate').innerHTML = '<div class="k">¿Cómo ha ido hoy?</div><div class="rate">' +
+      F.map((f, i) => '<button data-r="' + (i + 1) + '" aria-label="' + N[i] + '" aria-pressed="' + (r === i + 1) + '">' + f + '</button>').join('') +
+      '</div><div class="s">' + (r ? 'Guardado. Puedes cambiarlo.' : 'Al final del día. Si lo marcas antes de ver la lectura, cuenta para la prueba.') + '</div>';
+    $('rate').querySelectorAll('button').forEach(b => b.onclick = () => {
+      const d = day(); if (!d.r) d.blind = !d.seen; d.r = +b.dataset.r; save(); rate(); pat();
+    });
+  }
+  function read() {
+    const el = $('read');
+    if (!st.birth) {
+      el.innerHTML = '<div class="card"><div class="k">Tu fecha de nacimiento</div><input type="date" id="b" aria-label="Fecha de nacimiento" min="1930-01-01" max="' + today() + '"><button class="go">Guardar</button><div class="s" style="margin-top:8px">Se queda en este móvil.</div></div>';
+      el.querySelector('button').onclick = () => { const v = $('b').value; if (v) { st.birth = v; save(); read(); pat(); } };
+      return;
+    }
+    if (!(st.days[today()] || {}).seen) {
+      el.innerHTML = '<button class="go">Ver la lectura de hoy</button>';
+      el.querySelector('button').onclick = () => { day().seen = true; save(); read(); };
+      return;
+    }
+    const n = D.personalDay(st.birth, today()), m = D.moon(new Date()), t = D.NUM[n], g = D.SIGN[m.type];
+    el.innerHTML = '<div style="display:grid;gap:12px"><div class="two"><div class="card"><div class="k">Tu número</div><div class="big">' + n + '</div><div class="mid">' + t[0] + '</div></div>' +
+      '<div class="card"><div class="k">La Luna</div><div class="big">' + m.icon + '</div><div class="mid">' + (m.waxing ? 'Creciente' : 'Menguante') + '</div><div class="s">en ' + m.sign + '</div></div></div>' +
+      '<div class="card"><div class="k">La tradición dice</div><ul><li>' + t[1] + '</li><li>' + (m.waxing ? 'Buen momento para pedir y para empezar.' : 'Buen momento para reducir y quitar.') + '</li><li>' + g + '</li></ul>' +
+      '<p class="s" style="margin:10px 0 0">Úsalo para elegir por dónde empezar. Dinero, salud, contratos y plazos se deciden con datos.</p></div></div>';
+  }
+  function pat() {
+    const R = Object.entries(st.days).filter(([, d]) => d.r && d.blind).map(([k, d]) => {
+      const m = D.moon(new Date(k + 'T12:00:00'));
+      return { r: d.r, g: { 'Tu número': st.birth ? D.personalDay(st.birth, k) : 0, 'Fase de la Luna': m.waxing, 'Signo de la Luna': m.type, 'Día de la semana': new Date(k + 'T12:00:00').getDay() } };
+    });
+    let h = '<div class="k">¿Se cumple contigo?</div>';
+    if (R.length < D.MIN) h += '<div class="mid">' + R.length + ' de ' + D.MIN + ' días</div><div class="s">Con ' + D.MIN + ' días marcados a ciegas te digo si hay patrón o es azar.</div>';
+    else h += '<ul>' + Object.keys(R[0].g).map(k => '<li>' + k + ': <b>' + (D.permTest(R.map(x => x.r), R.map(x => x.g[k])) < 0.0125 ? 'hay un patrón que mirar' : 'de momento, azar') + '</b></li>').join('') + '</ul><div class="s">' + R.length + ' días comparados.</div>';
+    $('pat').innerHTML = h;
+  }
+  rate(); read(); pat();
+  let shown = today();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && shown !== today()) { shown = today(); rate(); read(); pat(); } });
+})();
+</script>
+</body>
+</html>
